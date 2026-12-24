@@ -118,6 +118,8 @@ async def test_total_never_drops_within_a_billing_period(
         (usage(1_000_000), 1.5),
         (usage(1_600_000), 1.6),
         (usage(100_000, period_end="2027-02-17 19:26:00"), 0.1),
+        (usage(1_600_000), 0.1),  # a late reply from the period before
+        (usage(200_000, period_end="2027-02-17 19:26:00"), 0.2),
     ):
         account.usage[1] = reply
         await poll(hass, account, freezer)

@@ -52,7 +52,7 @@ After an update downloads, run the action `hologram.reload_code` instead of rest
   organization. The log names the SIM.
 - **A SIM was renamed in Hologram:** the new name shows after you reload the integration.
 - **A SIM left the account:** its sensors become unavailable, and you can delete the device from
-  its page.
+  its page. If the SIM comes back after that, reload the integration.
 
 ## Development
 

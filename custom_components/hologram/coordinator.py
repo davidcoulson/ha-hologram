@@ -97,7 +97,9 @@ class HologramCoordinator(DataUpdateCoordinator[dict[str, Sim]]):
         total, period_end = usage.data_used, usage.billing_period_end
         if sim.sim_id in self._highest:
             old_total, old_end = self._highest[sim.sim_id]
-            if not (period_end and old_end and period_end > old_end):
+            if period_end and old_end and period_end < old_end:
+                total, period_end = old_total, old_end  # a late reply
+            elif not (period_end and old_end and period_end > old_end):
                 total, period_end = max(total, old_total), old_end or period_end
         self._highest[sim.sim_id] = total, period_end
         return replace(usage, data_used=total)

@@ -43,7 +43,7 @@ body:
 - type: textarea
   attributes:
     label: "Debug logs"
-    description: "To enable debug logs check this https://www.home-assistant.io/integrations/logger/, this **needs** to include _everything_ from startup of Home Assistant to the point where you encounter the issue."
+    description: "To enable debug logs check this https://www.home-assistant.io/integrations/logger/, for `custom_components.hologram`. Paste only the lines about Hologram, and remove API keys, ICCIDs and anything else private: this issue is public."
     render: text
   validations:
     required: true

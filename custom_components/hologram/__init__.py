@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_API_KEY, Platform
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -44,7 +45,7 @@ async def async_remove_config_entry_device(
     _hass: HomeAssistant, entry: HologramConfigEntry, device: DeviceEntry
 ) -> bool:
     """Let the user delete a SIM that is no longer in the account."""
-    return not any(
+    return entry.state is ConfigEntryState.LOADED and not any(
         domain == DOMAIN and sim_id in entry.runtime_data.data
         for domain, sim_id in device.identifiers
     )

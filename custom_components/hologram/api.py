@@ -55,8 +55,26 @@ def _parse_time(value: str | None) -> datetime | None:
     """Parse Hologram's "2026-12-24 12:59:43", which is UTC."""
     try:
         return datetime.strptime(value or "", "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
-    except ValueError:  # empty, or a zero date
+    except TypeError, ValueError:  # empty, or a zero date
         return None
+
+
+def _parse_usage(data: dict[str, Any]) -> Usage:
+    """Return the usage in a /usage/billing/simcard reply."""
+    open_sessions = data.get("open_sessions") or []
+    reports = [
+        _parse_time(session.get("time_of_last_usage")) for session in open_sessions
+    ] + [
+        _parse_time(session.get("session_end"))
+        for session in data.get("most_recent_sessions") or []
+    ]
+    return Usage(
+        # current_billing_usage only counts sessions that have ended.
+        data_used=int(data["current_billing_usage"])
+        + sum(int(session.get("bytes") or 0) for session in open_sessions),
+        last_report=max((time for time in reports if time), default=None),
+        billing_period_end=_parse_time(data.get("billing_period_end")),
+    )
 
 
 def _parse_sim(device: dict[str, Any], org_id: int) -> Sim | None:
@@ -107,21 +125,11 @@ class HologramClient:
             orgid=sim.org_id,
             with_session_details="true",
         )
-        data = reply["data"]
-        open_sessions = data.get("open_sessions") or []
-        reports = [
-            _parse_time(session.get("time_of_last_usage")) for session in open_sessions
-        ] + [
-            _parse_time(session.get("session_end"))
-            for session in data.get("most_recent_sessions") or []
-        ]
-        return Usage(
-            # current_billing_usage only counts sessions that have ended.
-            data_used=int(data["current_billing_usage"] or 0)
-            + sum(int(session.get("bytes") or 0) for session in open_sessions),
-            last_report=max((time for time in reports if time), default=None),
-            billing_period_end=_parse_time(data.get("billing_period_end")),
-        )
+        try:
+            return _parse_usage(reply["data"])
+        except (AttributeError, KeyError, TypeError, ValueError) as err:
+            msg = f"Unexpected usage reply: {err!r}"
+            raise HologramError(msg) from err
 
     async def _get_all(self, path: str, **params: str | int) -> list[dict[str, Any]]:
         """Return the records of every page."""
@@ -148,7 +156,7 @@ class HologramClient:
         error = str(reply.get("error") or f"HTTP {status}")
         # A bad key is a 403, and so is a permission the key's user lacks.
         if status == HTTPStatus.UNAUTHORIZED or (
-            status == HTTPStatus.FORBIDDEN and "api key" in error.lower()
+            status == HTTPStatus.FORBIDDEN and "invalid api key" in error.lower()
         ):
             raise HologramAuthError(error)
         if (

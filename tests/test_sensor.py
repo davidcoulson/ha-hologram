@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -12,6 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMockResponse
 
 from custom_components.hologram import async_remove_config_entry_device
 from custom_components.hologram.api import BASE_URL, HologramClient, HologramError
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from pytest_homeassistant.common import MockConfigEntry
     from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+    from yarl import URL
 
     from .conftest import Account
 
@@ -111,6 +113,9 @@ async def test_total_never_drops_within_a_billing_period(
     await setup(hass, entry)
     for reply, expected in (
         (usage(1_000_000), 1.5),
+        (usage(1_000_000, period_end=None), 1.5),
+        (usage(1_000_000, period_end="2026-12-18 19:26:00"), 1.5),
+        (usage(1_000_000), 1.5),
         (usage(1_600_000), 1.6),
         (usage(100_000, period_end="2027-02-17 19:26:00"), 0.1),
     ):
@@ -178,6 +183,39 @@ async def test_outage_and_recovery(
     assert used(hass) == 1.5
 
 
+@pytest.mark.parametrize("field", ["current_billing_usage", "open_sessions"])
+async def test_odd_usage_reply(
+    hass: HomeAssistant, account: Account, entry: MockConfigEntry, field: str
+) -> None:
+    """A usage reply that makes no sense is unknown, not zero, for that SIM only."""
+    account.devices[200] = [device(2, "Shed")]
+    account.usage[1]["data"][field] = {"current_billing_usage": None}.get(field, [None])
+    account.apply()
+    await setup(hass, entry)
+    assert hass.states.get(DATA).state == STATE_UNKNOWN
+    assert used(hass, "sensor.shed_data_used") == 0
+
+
+async def test_rate_limit_is_waited_out(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A request refused for being too fast is sent once more."""
+    statuses = [429, 200]
+
+    async def reply(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
+        return AiohttpClientMockResponse(
+            method,
+            url,
+            status=statuses.pop(0),
+            json={"success": True, "data": {"id": 42}},
+        )
+
+    aioclient_mock.get(f"{BASE_URL}/users/me", side_effect=reply)
+    client = HologramClient(async_get_clientsession(hass), API_KEY)
+    assert await client.account_id() == "42"
+    assert not statuses
+
+
 async def test_nothing_readable(
     hass: HomeAssistant, account: Account, entry: MockConfigEntry
 ) -> None:
@@ -186,6 +224,10 @@ async def test_nothing_readable(
     account.apply()
     await setup(hass, entry)
     assert entry.state is ConfigEntryState.SETUP_RETRY
+    device_entry = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, "1")}
+    )
+    assert not await async_remove_config_entry_device(hass, entry, device_entry)
 
 
 async def test_key_revoked_later(

@@ -21,6 +21,8 @@ from .api import (
 from .const import DOMAIN, LOGGER
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from homeassistant.core import HomeAssistant
 
 type HologramConfigEntry = ConfigEntry[HologramCoordinator]
@@ -44,7 +46,7 @@ class HologramCoordinator(DataUpdateCoordinator[dict[str, Sim]]):
             always_update=False,
         )
         self._client = client
-        self._highest: dict[str, Usage] = {}
+        self._highest: dict[str, tuple[int, datetime | None]] = {}
         self._warned: set[str] = set()
 
     async def _async_update_data(self) -> dict[str, Sim]:
@@ -91,16 +93,14 @@ class HologramCoordinator(DataUpdateCoordinator[dict[str, Sim]]):
         # When a session ends, its bytes move from one figure to the other. If they
         # are briefly in neither, Home Assistant's statistics would take the drop for
         # a new billing period and count the whole total again.
-        highest = self._highest.get(sim.sim_id)
-        if (
-            highest
-            and usage.billing_period_end
-            and highest.billing_period_end == usage.billing_period_end
-            and highest.data_used > usage.data_used
-        ):
-            usage = replace(usage, data_used=highest.data_used)
-        self._highest[sim.sim_id] = usage
-        return usage
+        # shortcut: a restart forgets the total; store it if one ever hits such a dip.
+        total, period_end = usage.data_used, usage.billing_period_end
+        if sim.sim_id in self._highest:
+            old_total, old_end = self._highest[sim.sim_id]
+            if not (period_end and old_end and period_end > old_end):
+                total, period_end = max(total, old_total), old_end or period_end
+        self._highest[sim.sim_id] = total, period_end
+        return replace(usage, data_used=total)
 
     def _warn_once(self, what: str, err: HologramError) -> None:
         if what not in self._warned:

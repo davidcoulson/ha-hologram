@@ -47,7 +47,10 @@ async def test_add_account(hass: HomeAssistant, account: Account) -> None:
     [
         ({"status": 403, "json": BAD_KEY}, "invalid_auth"),
         ({"status": 401}, "invalid_auth"),
-        ({"status": 403, "json": {"error": "No permission"}}, "cannot_connect"),
+        (
+            {"status": 403, "json": {"error": "API key lacks a permission"}},
+            "cannot_connect",
+        ),
         ({"status": 429, "json": {"error": "API rate limit"}}, "cannot_connect"),
         ({"status": 502, "text": "<html>"}, "cannot_connect"),
         ({"exc": aiohttp.ClientError()}, "cannot_connect"),

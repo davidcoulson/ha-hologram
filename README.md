@@ -3,8 +3,10 @@
 Data usage and status of your [Hologram](https://www.hologram.io) SIMs in Home Assistant. Each SIM
 is a device, named as in the Hologram dashboard, and SIMs you add later appear on their own.
 
-This is an unofficial integration. It only reads from Hologram: it cannot pause a SIM, change a
-plan or send an SMS.
+This is an unofficial integration, not made or endorsed by Hologram. The Hologram name and logo
+belong to Hologram and are not covered by this repository's license.
+
+It only reads from Hologram: it cannot pause a SIM, change a plan or send an SMS.
 
 ## Sensors
 

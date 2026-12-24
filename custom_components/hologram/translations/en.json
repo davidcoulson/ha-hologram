@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Every SIM in your Hologram account becomes a device.",
+        "data": { "api_key": "API key" },
+        "data_description": { "api_key": "From your account settings in the Hologram dashboard." }
+      },
+      "reauth_confirm": {
+        "title": "Hologram refused the API key",
+        "description": "Enter a new API key for the same Hologram account.",
+        "data": { "api_key": "API key" },
+        "data_description": { "api_key": "From your account settings in the Hologram dashboard." }
+      }
+    },
+    "error": {
+      "invalid_auth": "Hologram refused this API key.",
+      "cannot_connect": "Could not get an answer from Hologram. Try again in a minute.",
+      "unknown": "Something unexpected went wrong. The Home Assistant log has the details."
+    },
+    "abort": {
+      "already_configured": "This Hologram account is already set up.",
+      "reauth_successful": "The new API key works.",
+      "unique_id_mismatch": "This API key belongs to a different Hologram account."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "data_used": { "name": "Data used" },
+      "last_report": { "name": "Last usage report" },
+      "status": { "name": "Status" },
+      "network": { "name": "Network" },
+      "last_connected": { "name": "Last connected" },
+      "billing_period_end": { "name": "Billing period end" }
+    }
+  }
+}

@@ -38,17 +38,33 @@ class Usage:
 
 
 @dataclass(frozen=True, slots=True)
+class Location:
+    """Roughly where a SIM is; Hologram does not say since when."""
+
+    latitude: float
+    longitude: float
+    accuracy: float
+
+
+@dataclass(frozen=True, slots=True)
 class Sim:
     """One SIM, as its Hologram device lists it."""
 
     sim_id: str
     org_id: int
+    device_id: int | None
     name: str
     iccid: str | None
     status: str | None
     network: str | None
     last_connected: datetime | None
+    connected: bool | None
+    radio_type: str | None
+    data_limit: int | None
+    modem: str | None
+    imei: str | None
     usage: Usage | None = None
+    location: Location | None = None
 
 
 def _parse_time(value: str | None) -> datetime | None:
@@ -77,6 +93,18 @@ def _parse_usage(data: dict[str, Any]) -> Usage:
     )
 
 
+def _parse_location(entry: dict[str, Any]) -> Location | None:
+    """Return a /devices/locations entry; its fields are "" when not known."""
+    try:
+        return Location(
+            latitude=float(entry["latitude"]),
+            longitude=float(entry["longitude"]),
+            accuracy=float(entry.get("range") or 0),
+        )
+    except KeyError, TypeError, ValueError:
+        return None
+
+
 def _parse_sim(device: dict[str, Any], org_id: int) -> Sim | None:
     """Return the SIM of a Hologram device, None when it has no SIM."""
     links = (device.get("links") or {}).get("cellular") or []
@@ -84,14 +112,27 @@ def _parse_sim(device: dict[str, Any], org_id: int) -> Sim | None:
         return None
     # An eUICC SIM has one link per profile: the last one to connect is in use.
     link = max(links, key=lambda item: item.get("last_connect_time") or "")
+    # lastsession is not in Hologram's API documentation, so expect anything.
+    session = device.get("lastsession")
+    if not isinstance(session, dict):
+        session = {}
+    active = session.get("active")
+    limit = link.get("data_limit_bytes")
+    model = device.get("model")
     return Sim(
         sim_id=str(device["simcardid"]),
         org_id=org_id,
+        device_id=device.get("id"),
         name=device.get("name") or f"SIM {device['simcardid']}",
         iccid=link.get("sim"),
         status=link.get("state"),
         network=link.get("last_network_used"),
         last_connected=_parse_time(link.get("last_connect_time")),
+        connected=active if isinstance(active, bool) else None,
+        radio_type=session.get("radio_access_technology") or None,
+        data_limit=limit if isinstance(limit, int) else None,
+        modem=model if model != "Unknown" else None,
+        imei=device.get("imei") or None,
     )
 
 
@@ -115,6 +156,18 @@ class HologramClient:
         """Return an organization's SIMs, without their usage."""
         devices = await self._get_all("/devices", orgid=org_id)
         return [sim for device in devices if (sim := _parse_sim(device, org_id))]
+
+    async def locations(self, org_id: int) -> dict[int, Location]:
+        """Return where an organization's devices are, by device ID."""
+        try:
+            return {
+                entry["deviceid"]: location
+                for entry in await self._get_all("/devices/locations", orgid=org_id)
+                if (location := _parse_location(entry))
+            }
+        except (KeyError, TypeError, ValueError) as err:
+            msg = f"Unexpected locations reply: {err!r}"
+            raise HologramError(msg) from err
 
     async def usage(self, sim: Sim) -> Usage:
         """Return a SIM's usage in this billing period."""

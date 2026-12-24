@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -11,9 +12,37 @@ from .const import DOMAIN
 from .coordinator import HologramCoordinator
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from homeassistant.helpers.entity import EntityDescription
+    from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
     from .api import Sim
+    from .coordinator import HologramConfigEntry
+
+
+def add_sim_entities(
+    entry: HologramConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    entity_class: type[HologramEntity],
+    descriptions: Iterable[EntityDescription],
+) -> None:
+    """Add entities for the SIMs there are, and for new ones as they appear."""
+    coordinator = entry.runtime_data
+    known: set[str] = set()
+
+    @callback
+    def add_new_sims() -> None:
+        new = coordinator.data.keys() - known
+        known.update(new)
+        async_add_entities(
+            entity_class(coordinator, sim_id, description)
+            for sim_id in new
+            for description in descriptions
+        )
+
+    add_new_sims()
+    entry.async_on_unload(coordinator.async_add_listener(add_new_sims))
 
 
 class HologramEntity(CoordinatorEntity[HologramCoordinator]):

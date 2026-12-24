@@ -1,12 +1,19 @@
 {
   "entity": {
+    "device_tracker": {
+      "location": { "default": "mdi:map-marker-radius" }
+    },
     "sensor": {
       "data_used": { "default": "mdi:chart-line" },
       "last_report": { "default": "mdi:update" },
       "status": { "default": "mdi:sim" },
       "network": { "default": "mdi:radio-tower" },
       "last_connected": { "default": "mdi:lan-connect" },
-      "billing_period_end": { "default": "mdi:calendar-end" }
+      "billing_period_end": { "default": "mdi:calendar-end" },
+      "data_limit": { "default": "mdi:gauge-full" },
+      "radio_type": { "default": "mdi:signal-variant" },
+      "modem": { "default": "mdi:expansion-card" },
+      "imei": { "default": "mdi:identifier" }
     }
   },
   "services": {

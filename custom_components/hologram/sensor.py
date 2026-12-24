@@ -12,9 +12,8 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import EntityCategory, UnitOfInformation
-from homeassistant.core import callback
 
-from .entity import HologramEntity
+from .entity import HologramEntity, add_sim_entities
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -78,6 +77,34 @@ SENSORS = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda sim: sim.usage and sim.usage.billing_period_end,
     ),
+    HologramSensorDescription(
+        key="data_limit",
+        translation_key="data_limit",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.MEGABYTES,
+        suggested_display_precision=0,
+        value_fn=lambda sim: sim.data_limit,
+    ),
+    HologramSensorDescription(
+        key="radio_type",
+        translation_key="radio_type",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda sim: sim.radio_type,
+    ),
+    HologramSensorDescription(
+        key="modem",
+        translation_key="modem",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda sim: sim.modem,
+    ),
+    HologramSensorDescription(
+        key="imei",
+        translation_key="imei",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda sim: sim.imei,
+    ),
 )
 
 
@@ -86,22 +113,8 @@ async def async_setup_entry(
     entry: HologramConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add sensors for the SIMs there are, and for new ones as they appear."""
-    coordinator = entry.runtime_data
-    known: set[str] = set()
-
-    @callback
-    def add_new_sims() -> None:
-        new = coordinator.data.keys() - known
-        known.update(new)
-        async_add_entities(
-            HologramSensor(coordinator, sim_id, description)
-            for sim_id in new
-            for description in SENSORS
-        )
-
-    add_new_sims()
-    entry.async_on_unload(coordinator.async_add_listener(add_new_sims))
+    """Add the sensors of every SIM."""
+    add_sim_entities(entry, async_add_entities, HologramSensor, SENSORS)
 
 
 class HologramSensor(HologramEntity, SensorEntity):

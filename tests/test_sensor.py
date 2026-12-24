@@ -9,6 +9,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
@@ -19,7 +20,7 @@ from custom_components.hologram.api import BASE_URL, HologramClient, HologramErr
 from custom_components.hologram.const import DOMAIN
 from custom_components.hologram.diagnostics import async_get_config_entry_diagnostics
 
-from .conftest import API_KEY, BAD_KEY, device, usage
+from .conftest import API_KEY, BAD_KEY, device, location, usage
 
 if TYPE_CHECKING:
     from freezegun.api import FrozenDateTimeFactory
@@ -62,6 +63,7 @@ async def test_sensors(
     await setup(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
     states = {state.entity_id: state.state for state in hass.states.async_all()}
+    states.pop("zone.home")  # the map brings it in
     assert float(states.pop(DATA)) == 1.5
     assert states == {
         "sensor.boat_last_usage_report": "2026-12-24T14:59:43+00:00",
@@ -69,6 +71,11 @@ async def test_sensors(
         "sensor.boat_network": "Example Wireless",
         "sensor.boat_last_connected": "2026-12-24T12:59:43+00:00",
         "sensor.boat_billing_period_end": "2027-01-18T19:26:00+00:00",
+        "sensor.boat_data_limit": "500.0",
+        "sensor.boat_radio_type": "LTE",
+        "sensor.boat_modem": "Example Modem",
+        "sensor.boat_imei": "350000000000001",
+        "binary_sensor.boat_connected": "on",
     }
     attributes = hass.states.get(DATA).attributes
     assert attributes["unit_of_measurement"] == "MB"
@@ -83,9 +90,18 @@ async def test_sim_without_history(
 ) -> None:
     """A SIM that never connected has unknown values, not wrong ones."""
     account.devices[100] = [
-        device(
-            1, "Boat", last_connect_time="0000-00-00 00:00:00", last_network_used=None
-        ),
+        {
+            **device(
+                1,
+                "Boat",
+                last_connect_time="0000-00-00 00:00:00",
+                last_network_used=None,
+                data_limit_bytes=None,
+            ),
+            "imei": "",
+            "model": "Unknown",
+            "lastsession": None,
+        },
         {"id": 9, "name": "No SIM", "links": {"cellular": []}},
     ]
     account.usage[1] = usage(0, period_end=None)
@@ -98,9 +114,85 @@ async def test_sim_without_history(
         "network",
         "last_connected",
         "billing_period_end",
+        "data_limit",
+        "radio_type",
+        "modem",
+        "imei",
     ):
         assert hass.states.get(f"sensor.boat_{key}").state == STATE_UNKNOWN
+    assert hass.states.get("binary_sensor.boat_connected").state == STATE_UNKNOWN
     assert len(dr.async_get(hass).devices) == 1
+
+
+async def test_location(
+    hass: HomeAssistant,
+    account: Account,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The location is off until the user turns it on, and never stops the rest."""
+    await setup(hass, entry)
+    tracker = "device_tracker.boat_location"
+    registry = er.async_get(hass)
+    disabled_by = registry.async_get(tracker).disabled_by
+    assert disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    registry.async_update_entity(tracker, disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    state = hass.states.get(tracker)
+    assert state.state == "not_home"
+    assert state.attributes["latitude"] == 10.123
+    assert state.attributes["longitude"] == -20.456
+    assert state.attributes["gps_accuracy"] == 1500
+
+    for nowhere in ([location(1, "", "", "")], [], [None], None):
+        account.locations[100] = nowhere
+        await poll(hass, account, freezer)
+        assert hass.states.get(tracker).state == STATE_UNKNOWN
+        assert used(hass) == 1.5
+
+    account.locations[100] = [location(1, 10.123, -20.456, "")]
+    await poll(hass, account, freezer)
+    assert hass.states.get(tracker).attributes["gps_accuracy"] == 0
+
+    for failure in (REFUSED, (503, {})):
+        account.failures["/devices/locations/100"] = failure
+        await poll(hass, account, freezer)
+        assert hass.states.get(tracker).state == STATE_UNKNOWN
+        assert used(hass) == 1.5
+    assert "the locations of organization 100" in caplog.text
+
+
+async def test_one_unreadable_location(
+    hass: HomeAssistant,
+    account: Account,
+    entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """It costs only that SIM its location, and is not written to the log."""
+    account.devices[100].append(device(2, "Van"))
+    account.locations[100].insert(0, location(2, "10.987 N", 20.456, 1))
+    account.apply()
+    await setup(hass, entry)
+    sims = entry.runtime_data.data
+    assert sims["1"].location.latitude == 10.123
+    assert sims["2"].location is None
+    assert "10.987" not in caplog.text
+
+
+@pytest.mark.parametrize("session", ["0", ["odd"], {"active": "0"}])
+async def test_odd_device_values(
+    hass: HomeAssistant, account: Account, entry: MockConfigEntry, session: Any
+) -> None:
+    """Values we cannot read are unknown, and the rest still works."""
+    odd = {**device(1, "Boat", data_limit_bytes=""), "lastsession": session}
+    account.devices[100] = [odd]
+    account.apply()
+    await setup(hass, entry)
+    assert used(hass) == 1.5
+    assert hass.states.get("binary_sensor.boat_connected").state == "unknown"
+    assert hass.states.get("sensor.boat_data_limit").state == "unknown"
 
 
 async def test_total_never_drops_within_a_billing_period(
@@ -273,7 +365,10 @@ async def test_diagnostics_hide_the_account(
     await setup(hass, entry)
     text = str(await async_get_config_entry_diagnostics(hass, entry))
     assert "1500000" in text
-    for secret in (API_KEY, "Boat", "8900000000000"):
+    for secret in (
+        *(API_KEY, "Boat", "8900000000000", "35000000000000"),
+        *("5001", "10.123", "20.456"),
+    ):
         assert secret not in text
 
 

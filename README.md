@@ -8,9 +8,9 @@ belong to Hologram and are not covered by this repository's license.
 
 It only reads from Hologram: it cannot pause a SIM, change a plan or send an SMS.
 
-## Sensors
+## Entities
 
-| Sensor | |
+| Entity | |
 | --- | --- |
 | Data used | Data used in this billing period, **including the session that is still open** |
 | Last usage report | When the carrier last reported usage |
@@ -18,6 +18,17 @@ It only reads from Hologram: it cannot pause a SIM, change a plan or send an SMS
 | Network | The network it last used |
 | Last connected | When its last session started |
 | Billing period end | When the total starts over |
+| Data limit | The data limit Hologram lists for the SIM |
+| Connected | Whether its last data session is still open, as far as Hologram knows |
+| Radio type | The radio technology of its last session |
+| Modem | The modem the SIM is in, which Hologram looks up from the IMEI |
+| IMEI | The modem's serial number; it changes when the SIM moves to another modem |
+| Location | Roughly where the SIM is, **off until you turn it on** |
+
+### Location
+
+Turn on the **Location** entity on the SIM's device page to see the SIM on the map. It is
+approximate, with the accuracy Hologram gives, and Hologram does not say how old it is.
 
 ### Usage per hour
 
@@ -45,6 +56,9 @@ To remove it, delete the entry under **Settings → Devices & services → Holog
 
 After an update downloads, run the action `hologram.reload_code` instead of restarting. See
 [ha-hot-reload](https://github.com/davidcoulson/ha-hot-reload).
+
+If you are updating from 2026.12.24.2 or older, restart Home Assistant this once. The reload code in
+those versions cannot add new kinds of entities and gives new sensors the wrong entity IDs.
 
 ## When something is missing
 

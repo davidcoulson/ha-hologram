@@ -15,6 +15,7 @@ from .api import (
     HologramClient,
     HologramConnectionError,
     HologramError,
+    Location,
     Sim,
     Usage,
 )
@@ -74,11 +75,28 @@ class HologramCoordinator(DataUpdateCoordinator[dict[str, Sim]]):
             self._warned.discard(f"organization {org_id}")
             # shortcut: one request per SIM, one at a time; with hundreds of SIMs
             # switch to /devices' cur_billing_data_used and /usage/data.
+            locations = await self._locations(org_id) if org_sims else {}
             for sim in org_sims:
-                sims[sim.sim_id] = replace(sim, usage=await self._usage(sim))
+                sims[sim.sim_id] = replace(
+                    sim,
+                    usage=await self._usage(sim),
+                    location=locations.get(sim.device_id),
+                )
         if refused and not sims:
             raise refused
         return sims
+
+    async def _locations(self, org_id: int) -> dict[int, Location]:
+        """Return an organization's locations; without them the rest still works."""
+        try:
+            locations = await self._client.locations(org_id)
+        except HologramAuthError:
+            raise
+        except HologramError as err:
+            self._warn_once(f"the locations of organization {org_id}", err)
+            return {}
+        self._warned.discard(f"the locations of organization {org_id}")
+        return locations
 
     async def _usage(self, sim: Sim) -> Usage | None:
         """Return a SIM's usage, None when Hologram refuses only that."""

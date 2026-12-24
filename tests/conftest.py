@@ -29,6 +29,9 @@ def device(sim_id: int, name: str, **link: Any) -> dict[str, Any]:
         "id": sim_id + 5000,
         "name": name,
         "simcardid": sim_id,
+        "imei": f"35000000000000{sim_id}",
+        "model": "Example Modem",
+        "lastsession": {"active": True, "radio_access_technology": "LTE"},
         "links": {
             "cellular": [
                 {
@@ -36,10 +39,23 @@ def device(sim_id: int, name: str, **link: Any) -> dict[str, Any]:
                     "state": "LIVE",
                     "last_network_used": "Example Wireless",
                     "last_connect_time": "2026-12-24 12:59:43",
+                    "data_limit_bytes": 500_000_000,
                     **link,
                 }
             ]
         },
+    }
+
+
+def location(
+    sim_id: int, latitude: float | str, longitude: float | str, accuracy: float | str
+) -> dict[str, Any]:
+    """Return a device's entry in /devices/locations."""
+    return {
+        "deviceid": sim_id + 5000,
+        "latitude": latitude,
+        "longitude": longitude,
+        "range": accuracy,
     }
 
 
@@ -81,6 +97,7 @@ class Account:
         self._mocker = mocker
         self.devices: dict[int, Any] = {100: [device(1, "Boat")], 200: []}
         self.usage: dict[int, Any] = {1: usage(1_000_000, 500_000)}
+        self.locations: dict[int, Any] = {100: [location(1, 10.123, "-20.456", 1500)]}
         self.failures: dict[str, tuple[int, dict[str, Any]]] = {}
 
     def apply(self) -> None:
@@ -97,6 +114,13 @@ class Account:
                 "/devices",
                 {"success": True, "continues": False, "data": devices},
                 fail_as=f"/devices/{org}",
+                limit=1000,
+                orgid=org,
+            )
+            self._reply(
+                "/devices/locations",
+                {"success": True, "data": self.locations.get(org, [])},
+                fail_as=f"/devices/locations/{org}",
                 limit=1000,
                 orgid=org,
             )

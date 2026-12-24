@@ -25,13 +25,23 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "connected": { "name": "Connected" }
+    },
+    "device_tracker": {
+      "location": { "name": "Location" }
+    },
     "sensor": {
       "data_used": { "name": "Data used" },
       "last_report": { "name": "Last usage report" },
       "status": { "name": "Status" },
       "network": { "name": "Network" },
       "last_connected": { "name": "Last connected" },
-      "billing_period_end": { "name": "Billing period end" }
+      "billing_period_end": { "name": "Billing period end" },
+      "data_limit": { "name": "Data limit" },
+      "radio_type": { "name": "Radio type" },
+      "modem": { "name": "Modem" },
+      "imei": { "name": "IMEI" }
     }
   }
 }

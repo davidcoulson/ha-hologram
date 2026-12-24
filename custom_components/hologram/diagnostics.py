@@ -13,7 +13,16 @@ if TYPE_CHECKING:
 
     from .coordinator import HologramConfigEntry
 
-TO_REDACT = {CONF_API_KEY, "sim_id", "org_id", "name", "iccid"}
+TO_REDACT = {
+    CONF_API_KEY,
+    "sim_id",
+    "org_id",
+    "device_id",
+    "name",
+    "iccid",
+    "imei",
+    "location",
+}
 
 
 async def async_get_config_entry_diagnostics(
